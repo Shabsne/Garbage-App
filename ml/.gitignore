@@ -1,0 +1,5 @@
+.venv/
+affald/
+runs/
+*.cache
+yolo11n-cls.pt
