@@ -41,8 +41,3 @@ yarn-error.*
 /android
 
 
-# Python / server
-server/venv/
-__pycache__/
-*.pyc
-server/*.pt
