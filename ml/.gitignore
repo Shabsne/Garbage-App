@@ -3,3 +3,5 @@ affald/
 runs/
 *.cache
 yolo11n-cls.pt
+resnet_best.pt
+resnet_best.pt

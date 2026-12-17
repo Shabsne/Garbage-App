@@ -1,12 +1,28 @@
 from fastapi import FastAPI, UploadFile, File
-from ultralytics import YOLO
 from PIL import Image, ImageOps
-from rembg import remove, new_session
+import torch
+from torch import nn
+from torchvision import models, transforms
 import io
 
-model = YOLO("model.pt")
-session = new_session()
-FJERN_BAGGRUND = True
+KLASSER = [
+    "battery", "biological", "brown-glass", "cardboard",
+    "clothes", "green-glass", "metal", "paper",
+    "plastic", "shoes", "trash", "white-glass",
+]
+
+model = models.resnet18()
+model.fc = nn.Linear(model.fc.in_features, len(KLASSER))
+model.load_state_dict(torch.load("resnet.pt", map_location="cpu"))
+model.eval()
+
+tf = transforms.Compose([
+    transforms.Resize(256),
+    transforms.CenterCrop(224),
+    transforms.ToTensor(),
+    transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+])
+
 GRÆNSE = 0.7
 
 FRAKTION = {
@@ -27,13 +43,6 @@ FRAKTION = {
 app = FastAPI()
 
 
-def hvid_baggrund(img):
-    uden = remove(img, session=session)
-    hvid = Image.new("RGB", uden.size, (255, 255, 255))
-    hvid.paste(uden, mask=uden.split()[3])
-    return hvid
-
-
 @app.get("/")
 def root():
     return {"besked": "Serveren kører"}
@@ -43,12 +52,11 @@ def root():
 async def predict(file: UploadFile = File(...)):
     indhold = await file.read()
     img = ImageOps.exif_transpose(Image.open(io.BytesIO(indhold))).convert("RGB")
-    if FJERN_BAGGRUND:
-        img = hvid_baggrund(img)
-    img.save("sidste_billede.png")
-    r = model(img, verbose=False)[0]
-    klasse = r.names[r.probs.top1]
-    sikkerhed = float(r.probs.top1conf)
+    with torch.no_grad():
+        p = torch.softmax(model(tf(img).unsqueeze(0)), dim=1)[0]
+    i = int(p.argmax())
+    klasse = KLASSER[i]
+    sikkerhed = float(p[i])
     return {
         "klasse": klasse,
         "fraktion": FRAKTION[klasse],
